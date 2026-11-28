@@ -1,7 +1,7 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { download } from './network.mjs';
-export async function probePage(browser, bootstrap, { screenshots } = {}) {
+import { publicUrl } from './network.mjs';
+export async function probePage(browser, bootstrap, { screenshots, rejectedHosts } = {}) {
   const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1280, height: 900 } });
   let page, phase = 'boot';
   const errors = [], warnings = [];
@@ -11,15 +11,7 @@ export async function probePage(browser, bootstrap, { screenshots } = {}) {
   await context.route('**/*', async route => {
     const url = route.request().url();
     if (url.startsWith(origin + '/') || /^(data|blob):/.test(url)) return route.continue();
-    try {
-      const method = route.request().method();
-      if (!['GET', 'HEAD'].includes(method)) throw Error('External theme preview resources must be read-only');
-      const asset = await download(url, { method });
-      const headers = {};
-      for (const key of ['content-type', 'content-encoding', 'access-control-allow-origin', 'cross-origin-resource-policy'])
-        if (asset.headers[key]) headers[key] = asset.headers[key];
-      return await route.fulfill({ status: asset.status, headers, body: asset.bytes });
-    }
+    try { publicUrl(url); return await route.continue(); }
     catch { blocked.push(new URL(url).origin + new URL(url).pathname); return route.abort(); }
   });
   page = await context.newPage();
@@ -78,7 +70,7 @@ export async function probePage(browser, bootstrap, { screenshots } = {}) {
     await page.evaluate(({ id, error }) => { window.__DTP_PROBE_UI_ERROR__ = error; window.__DTP_PROBE_ACK__ = id; }, { id: step, error });
   }
   const report = await page.evaluate(() => window.__DTP_PROBE_RESULT__);
-  const result = { ...report, warnings: [...new Set(warnings)], errors: [...errors, ...(report.errors || []), ...[...new Set(blocked)].map(url => `主题依赖尚未打包的外部资源：${url}`)] };
+  const result = { ...report, warnings: [...new Set(warnings)], errors: [...errors, ...(report.errors || []), ...[...new Set([...blocked, ...(rejectedHosts ?? [])])].map(url => `主题依赖尚未打包的外部资源：${url}`)] };
   if (result.errors.length) { result.ok = false; result.error = result.errors[0]; }
   return result;
   } catch (e) {

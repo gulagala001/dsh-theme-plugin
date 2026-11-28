@@ -28,7 +28,7 @@ export function publicUrl(value) {
   return url;
 }
 // Validate the answers used by this socket. HTTPS still verifies the URL hostname.
-function publicLookup(host, options, callback) {
+export function publicLookup(host, options, callback) {
   lookup(host, { all: true, family: options.family || 0 }).then(addresses => {
     if (!addresses.length || !addresses.every(row => isPublicAddress(row.address)))
       throw new ThemeError('source-url', '市场下载不能访问私有网络');

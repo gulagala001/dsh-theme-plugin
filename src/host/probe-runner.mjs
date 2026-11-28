@@ -7,12 +7,14 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 import { chromium } from 'playwright-core';
+import { createProbeProxy } from './probe-proxy.mjs';
 import { probePage } from './probe-page.mjs';
 const [input, output] = process.argv.slice(2);
 const { theme, cli, folder, browserPath, plugin, screenshots } = JSON.parse(await readFile(input, 'utf8'));
-let host, browser, result = { ok: false, error: '隔离检查未完成' };
+let host, browser, proxy, result = { ok: false, error: '隔离检查未完成' };
 const cleanup = async () => {
   await browser?.close().catch(() => {});
+  await proxy?.close();
   if (host && host.exitCode === null && host.signalCode === null) {
     await new Promise(done => {
       const timer = setTimeout(() => { host.kill('SIGKILL'); }, 1500);
@@ -56,10 +58,11 @@ try {
   let executablePath;
   for (const path of candidates.filter(Boolean)) { try { await access(path); executablePath = path; break; } catch {} }
   if (!executablePath) throw Error('未找到可用于隔离验证的浏览器；此动态主题尚未安装。');
-  browser = await chromium.launch({ headless: true, executablePath, env, args: process.platform === 'darwin' ? ['--use-mock-keychain', '--password-store=basic'] : [] });
-  result = await probePage(browser, bootstrap, { screenshots });
+  proxy = await createProbeProxy(bootstrap);
+  browser = await chromium.launch({ headless: true, executablePath, env, proxy: proxy.config, args: process.platform === 'darwin' ? ['--use-mock-keychain', '--password-store=basic'] : [] });
+  result = await probePage(browser, bootstrap, { rejectedHosts: proxy.denied, screenshots });
   if (result.ok && theme.backend) {
-    const reopened = await probePage(browser, bootstrap, { screenshots: screenshots ? join(screenshots, 'reopen') : undefined });
+    const reopened = await probePage(browser, bootstrap, { rejectedHosts: proxy.denied, screenshots: screenshots ? join(screenshots, 'reopen') : undefined });
     result = reopened.ok ? { ...result,
       requiresReload: result.requiresReload || reopened.requiresReload,
       warnings: [...new Set([...(result.warnings || []), ...(reopened.warnings || [])])],

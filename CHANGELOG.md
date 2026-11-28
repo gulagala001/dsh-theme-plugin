@@ -1,3 +1,31 @@
+# DSH Theme 0.3.12 · DSH 0.2.2-rc.3
+
+[中文](#zh-0312) · [English](#en-0312)
+
+<a id="zh-0312"></a>
+
+## 中文
+
+### 问题修复
+
+- 预览联网主题时，浏览器保留网页原有的请求方式、重定向及证书检查。
+
+<a id="en-0312"></a>
+
+## English
+
+### Bug fixes
+
+- Live theme previews preserve browser request methods, redirects and certificate validation.
+
+## 安装 / Installation
+
+DSH **0.2.2-rc.3** · Node.js **24.9.0+**
+
+[固定安装包 / Install package](https://github.com/gulagala001/dsh-theme-plugin/releases/download/v0.3.12-dsh.0.2.2-rc.3/gulagala001-dsh-theme-plugin-0.3.12-dsh.0.2.2-rc.3.tgz) · [安装指南 / Installation guide](https://github.com/gulagala001/dsh-theme-plugin/blob/main/docs/install.md) · [SHA256SUMS](https://github.com/gulagala001/dsh-theme-plugin/releases/download/v0.3.12-dsh.0.2.2-rc.3/SHA256SUMS)
+
+---
+
 # DSH Theme 0.3.11 · DSH 0.2.2-rc.3
 
 [中文](#zh-0311) · [English](#en-0311)

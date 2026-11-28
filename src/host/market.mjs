@@ -109,8 +109,16 @@ export class Market {
           try { data = await fetchJson(source.url, { limit: 12 * 1024 * 1024, timeout: 16000 }); }
           catch (e) { if (!source.fallback) throw e; data = await fetchJson(source.fallback, { timeout: 16000 }); mirror = true; }
           let items = normalizeCatalog(source.id, data);
-          if (source.id === 'a2h' && data.data.total > items.length) {
-            for (let page = 2; (page - 1) * 100 < data.data.total && page <= 20; page++) items.push(...normalizeCatalog('a2h', await fetchJson(source.url.replace('page=1', `page=${page}`), { timeout: 16000 })));
+          if (source.id === 'a2h') {
+            const total = Number(data.data.total), seen = new Set(data.data.items.map(row => row.skinId));
+            if (!Number.isSafeInteger(total) || total < 0) throw new ThemeError('catalog-format', '市场返回的主题总数无效');
+            for (let page = 2; (page - 1) * 100 < total; page++) {
+              const more = await fetchJson(source.url.replace('page=1', `page=${page}`), { timeout: 16000 });
+              const next = normalizeCatalog('a2h', more);
+              if (!more.data.items.some(row => !seen.has(row.skinId))) throw new ThemeError('catalog-format', '市场分页提前结束或重复，请刷新重试');
+              items.push(...next.filter(row => !seen.has(row.originalId)));
+              for (const row of more.data.items) seen.add(row.skinId);
+            }
           }
           return { status: { ...source, state: mirror ? 'mirror' : 'online', count: items.length, updatedAt: Date.now() }, items };
         } catch (e) {

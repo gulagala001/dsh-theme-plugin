@@ -114,20 +114,27 @@ export async function acquire(entry, target, { signal } = {}) {
   if (entry.kind === 'skin-center' && entry.files?.length) {
     const root = join(target, 'package'); await mkdir(root, { recursive: true });
     let commit;
-    try { commit = await resolveGitRef('zhu1090093659/dsh-skins', 'main', { signal }); } catch {}
-    let total = 0;
+    const resources = [];
+    let total = 0, onlyPinned = true;
     for (const name of entry.files) {
       const path = inside(root, name);
       let data;
-      try { data = await download(`https://dsh-market.com/assets/skins/${encodeURIComponent(entry.originalId)}/${name}`, { signal, limit: 35 * 1024 * 1024 }); }
-      catch (e) {
-        if (!commit) throw e;
+      try {
+        data = await download(`https://dsh-market.com/assets/skins/${encodeURIComponent(entry.originalId)}/${name}`, { signal, limit: 35 * 1024 * 1024 });
+        onlyPinned = false;
+      } catch (e) {
+        signal?.throwIfAborted();
+        commit ??= await resolveGitRef('zhu1090093659/dsh-skins', 'main', { signal });
         data = await download(`https://raw.githubusercontent.com/zhu1090093659/dsh-skins/${commit}/skins/${encodeURIComponent(entry.originalId)}/${name}`, { signal, limit: 35 * 1024 * 1024 });
       }
+      resources.push({ name, url: data.url, sha256: digest(data.bytes) });
       total += data.bytes.length; if (total > MAX_BYTES) throw new ThemeError('package-size', '主题资源总大小超过限制');
       await mkdir(dirname(path), { recursive: true }); await writeFile(path, data.bytes);
     }
-    return { root, resolved: commit || entry.version, source: { url: entry.repo, spec, resolved: commit || entry.version, market: entry.source }, bytes: total };
+    resources.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+    const fingerprint = digest(JSON.stringify(resources.map(({ name, sha256 }) => [name, sha256])));
+    const resolved = onlyPinned ? commit : 'sha256:' + fingerprint;
+    return { root, resolved, digest: fingerprint, source: { url: entry.repo, spec, resolved, market: entry.source, resources }, bytes: total };
   }
   const git = githubSpec(spec);
   let fetched, resolved = spec, sourceUrl = entry.repo || spec;

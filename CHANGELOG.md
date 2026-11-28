@@ -1,3 +1,31 @@
+# DSH Theme 0.3.11 · DSH 0.2.2-rc.3
+
+[中文](#zh-0311) · [English](#en-0311)
+
+<a id="zh-0311"></a>
+
+## 中文
+
+### 问题修复
+
+- 主题市场按实际页数加载。下载会核对连接地址，皮肤资源记录文件来源及摘要。
+
+<a id="en-0311"></a>
+
+## English
+
+### Bug fixes
+
+- The market loads all advertised pages. Downloads validate the connection address and record each skin resource’s source and digest.
+
+## 安装 / Installation
+
+DSH **0.2.2-rc.3** · Node.js **24.9.0+**
+
+[固定安装包 / Install package](https://github.com/gulagala001/dsh-theme-plugin/releases/download/v0.3.11-dsh.0.2.2-rc.3/gulagala001-dsh-theme-plugin-0.3.11-dsh.0.2.2-rc.3.tgz) · [安装指南 / Installation guide](https://github.com/gulagala001/dsh-theme-plugin/blob/main/docs/install.md) · [SHA256SUMS](https://github.com/gulagala001/dsh-theme-plugin/releases/download/v0.3.11-dsh.0.2.2-rc.3/SHA256SUMS)
+
+---
+
 # DSH Theme 0.3.10 · DSH 0.2.2-rc.3
 
 [中文](#zh-0310) · [English](#en-0310)

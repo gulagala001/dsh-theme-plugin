@@ -1,6 +1,6 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { publicUrl } from './network.mjs';
+import { download } from './network.mjs';
 export async function probePage(browser, bootstrap, { screenshots } = {}) {
   const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1280, height: 900 } });
   let page, phase = 'boot';
@@ -11,7 +11,15 @@ export async function probePage(browser, bootstrap, { screenshots } = {}) {
   await context.route('**/*', async route => {
     const url = route.request().url();
     if (url.startsWith(origin + '/') || /^(data|blob):/.test(url)) return route.continue();
-    try { await publicUrl(url); return route.continue(); }
+    try {
+      const method = route.request().method();
+      if (!['GET', 'HEAD'].includes(method)) throw Error('External theme preview resources must be read-only');
+      const asset = await download(url, { method });
+      const headers = {};
+      for (const key of ['content-type', 'content-encoding', 'access-control-allow-origin', 'cross-origin-resource-policy'])
+        if (asset.headers[key]) headers[key] = asset.headers[key];
+      return await route.fulfill({ status: asset.status, headers, body: asset.bytes });
+    }
     catch { blocked.push(new URL(url).origin + new URL(url).pathname); return route.abort(); }
   });
   page = await context.newPage();

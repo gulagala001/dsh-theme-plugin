@@ -3,6 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { atomic, json } from './files.mjs';
 import { ThemeError, BUILTINS } from '../shared/protocol.mjs';
+const unchanged = Symbol('unchanged');
 export class Library {
   constructor(root) { this.root = root; this.file = join(root, 'library.json'); this.queue = Promise.resolve(); }
   async initialize() {
@@ -21,6 +22,7 @@ export class Library {
     const run = this.queue.catch(() => {}).then(async () => {
       const next = structuredClone(this.state);
       const result = await fn(next);
+      if (result === unchanged) return structuredClone(this.state);
       next.revision++;
       await atomic(this.file, next); this.state = next;
       return result ?? structuredClone(next);
@@ -31,7 +33,9 @@ export class Library {
     await this.queue.catch(() => {});
     return structuredClone(this.state);
   }
-  async add(theme) {
+  async add(input) {
+    const theme = structuredClone(input);
+    delete theme.previousRevision;
     return this.mutate(s => {
       const old = s.themes.find(x => x.id === theme.id);
       // Active revision remains readable until the caller explicitly activates its replacement.
@@ -48,14 +52,16 @@ export class Library {
         retained.delete(theme.digest);
         const revisions = [];
         for (let prior = old; prior; prior = prior.previousRevision) if (retained.delete(prior.digest)) revisions.push(prior);
-        theme.previousRevision = undefined;
         for (const prior of revisions.reverse()) theme.previousRevision = { ...prior, previousRevision: theme.previousRevision };
       }
       s.themes = [...s.themes.filter(x => x.id !== theme.id), theme];
       s.issues = s.issues.filter(x => x.id !== theme.id);
     });
   }
-  async issue(issue) { return this.mutate(s => { s.issues = [issue, ...s.issues.filter(x => x.id !== issue.id)].slice(0, 80); }); }
+  async issue(input) {
+    const issue = structuredClone(input);
+    return this.mutate(s => { s.issues = [issue, ...s.issues.filter(x => x.id !== issue.id)].slice(0, 80); });
+  }
   async begin(id, { startup = false } = {}) {
     return this.mutate(s => {
       if (s.pending) throw new ThemeError('activation-busy', '另一个窗口正在切换主题，请稍后重试');
@@ -71,14 +77,14 @@ export class Library {
   }
   async commit(token) {
     return this.mutate(s => {
-      if (!s.pending || s.pending.token !== token || s.pending.deadline < Date.now()) throw new ThemeError('activation-expired', '主题切换请求已过期');
+      if (!s.pending || s.pending.token !== token || s.pending.deadline <= Date.now()) throw new ThemeError('activation-expired', '主题切换请求已过期');
       s.previous = s.pending.previous; s.previousDigest = s.pending.previousDigest;
       s.active = s.pending.id; s.activeDigest = s.pending.digest; s.pending = null; s.recovery = null;
     });
   }
   async fail(token, message) {
     return this.mutate(s => {
-      if (!s.pending || s.pending.token !== token) return;
+      if (!s.pending || s.pending.token !== token) return unchanged;
       s.active = s.pending.previous; s.activeDigest = s.pending.previousDigest;
       s.recovery = { id: s.pending.id, at: Date.now(), message }; s.pending = null;
     });

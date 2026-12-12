@@ -1,3 +1,4 @@
+import { ownerRejection } from '../owner-request.mjs';
 import { Inject, isConstructor } from '@deepseek-ai/cordis';
 import { ThemeConfigEntries } from './config-entries.mjs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -182,8 +183,8 @@ export class NativeThemeBackends {
               throw new ThemeError('backend-route', '主题占用了宿主或主题管理的保留路径');
             }
             const handler = route.handler;
-            const release = server.register({ ...route, handler(req, res) {
-              const rejected = connection.requestRejection(req);
+            const release = server.register({ ...route, handler(req, res, peer) {
+              const rejected = ownerRejection(connection, req, peer);
               if (rejected !== undefined) { res.writeHead(rejected); res.end(); return; }
               return handler(req, res);
             } });

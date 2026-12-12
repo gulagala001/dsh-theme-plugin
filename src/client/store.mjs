@@ -1,12 +1,12 @@
-import { API, BUILTINS, repairTask } from '../shared/protocol.mjs';
+import { API, BUILTINS, repairTask, bindHostVersion } from '../shared/protocol.mjs';
 import { mountExternal } from './external.mjs';
 import { needsRuntimeProbe } from '../shared/host-contract.mjs';
-export function themeDetails(state, entry) {
+export function themeDetails(state, entry, index) {
   if (!entry) return null;
   const packageName = entry.packageName ?? entry.linked?.packageName;
   const matches = theme => theme.id === entry.id || packageName && (theme.packageName ?? theme.linked?.packageName) === packageName;
-  const catalog = state.catalog?.items?.find(matches);
-  const installed = state.themes.find(matches);
+  const catalog = index ? index.catalog(entry) : state.catalog?.items?.find(matches);
+  const installed = index ? index.installed(entry) : state.themes.find(matches);
   const builtin = BUILTINS.find(theme => theme.id === entry.id);
   return { ...entry, ...catalog, ...builtin, ...installed,
     installed: Boolean(installed || builtin || entry.localLegacy),
@@ -19,7 +19,8 @@ export function createClient(ctx, appearance, customization) {
   let state = { ready: false, themes: [], issues: [], active: null, catalog: { items: [], sources: [] }, busy: null, error: null, detail: null }, disposed = false, externalCleanup, externalId, serial = 0;
   const listeners = new Set(); let detailTarget = null;
   const controller = new AbortController();
-  let monitor, observedRevision = -1, externalDigest;
+  let monitor, observedRevision = -1, externalDigest, closing;
+  let synchronizing = false, requested = false;
   const hasDraft = () => {
     try {
       const sessions = ctx.get('sessions'), conversation = ctx.get('conversation');
@@ -61,9 +62,16 @@ export function createClient(ctx, appearance, customization) {
     void activate(fallback).then(() => report(Error(`主题运行失败，已尝试恢复可用外观：${error?.message || event.message || '未知错误'}`), theme)).finally(() => { recovering = false; });
   };
   for (const event of ['error', 'unhandledrejection', 'dtp:theme-error']) window.addEventListener(event, onRuntimeError);
-  const emit = patch => { if (disposed) return; state = { ...state, ...patch }; state.detail = themeDetails(state, detailTarget); for (const fn of listeners) fn(); };
+  const emit = patch => {
+    if (disposed) return;
+    state = { ...state, ...patch };
+    state.detail = themeDetails(state, detailTarget);
+    for (const fn of listeners) fn();
+    if (requested && !state.busy && !synchronizing) void synchronize();
+  };
   function receive(next) {
     if (disposed || next.revision < (state.revision ?? -1)) return false;
+    bindHostVersion(next.hostVersion);
     emit({ ...next, ready: true }); observedRevision = next.revision;
     return true;
   }
@@ -108,8 +116,10 @@ export function createClient(ctx, appearance, customization) {
     externalId = id; externalDigest = theme.digest;
   }
   async function refresh({ apply = false } = {}) {
+    return accept(await api('state'), apply);
+  }
+  async function accept(next, apply) {
     const previous = state.activeTheme;
-    const next = await api('state');
     if (!receive(next)) return state;
     if (apply && next.active && (next.active !== externalId || next.activeTheme?.digest !== externalDigest)) {
       await render(next.active, next.activeTheme);
@@ -117,6 +127,23 @@ export function createClient(ctx, appearance, customization) {
         (previous?.backend?.requiresReload || next.activeTheme?.backend?.requiresReload)) requestReload();
     }
     return next;
+  }
+  // A broadcast during an in-flight read or a local activation needs at most
+  // one trailing read. Apply the received snapshot instead of fetching twice.
+  async function synchronize() {
+    if (disposed) return;
+    requested = true;
+    if (synchronizing || state.busy) return;
+    synchronizing = true;
+    try {
+      do {
+        requested = false;
+        const next = await api('state');
+        if (state.busy) { requested = true; return; }
+        if (next.revision !== observedRevision || state.discovering || state.revalidating) await accept(next, true);
+      } while (requested && !disposed && !state.busy);
+    } catch (error) { if (!disposed) report(error); }
+    finally { synchronizing = false; }
   }
   async function activate(id, { reload = true } = {}) {
     const originalSelection = appearance.getSnapshot().selected;
@@ -209,11 +236,10 @@ export function createClient(ctx, appearance, customization) {
           if (active?.backend?.requiresReload && window.__DTP_INDEX_BACKEND__ !== `${active.id}/${active.digest}`) requestReload();
         }
         if (disposed) return;
-        const synchronize = async () => {
-          if (disposed || state.busy) return;
-          try { const next = await api('state'); if (next.revision !== observedRevision || state.discovering || state.revalidating) await refresh({ apply: true }); } catch (e) { report(e); }
+        if (channel) channel.onmessage = event => {
+          const revision = event?.data?.revision;
+          if (!Number.isSafeInteger(revision) || revision > observedRevision) void synchronize();
         };
-        if (channel) channel.onmessage = () => { void synchronize(); };
         const tick = async () => {
           if (disposed) return;
           if (state.discovering || state.revalidating) await synchronize();
@@ -265,6 +291,17 @@ export function createClient(ctx, appearance, customization) {
       } catch (e) { report(e); }
     },
     detail: detail => { detailTarget = detail; emit({}); }, dismiss: () => emit({ error: null }),
-    dispose() { disposed = true; controller.abort(); clearTimeout(monitor); channel?.close(); offAppearance(); for (const event of ['error', 'unhandledrejection', 'dtp:theme-error']) window.removeEventListener(event, onRuntimeError); listeners.clear(); return render(null); },
+    dispose() {
+      if (!disposed) {
+        disposed = true;
+        controller.abort();
+        clearTimeout(monitor);
+        channel?.close();
+        offAppearance();
+        for (const event of ['error', 'unhandledrejection', 'dtp:theme-error']) window.removeEventListener(event, onRuntimeError);
+        listeners.clear();
+      }
+      return closing ??= render(null).catch(error => { closing = undefined; throw error; });
+    },
   };
 }

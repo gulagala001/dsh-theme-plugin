@@ -1,4 +1,5 @@
-import React, { useEffect, useState, useSyncExternalStore, useRef } from 'react';
+import { marketView, themeIndex } from './market-view.mjs';
+import React, { useEffect, useMemo, useState, useSyncExternalStore, useRef } from 'react';
 import { Button, Input, Select, SegmentedControl, Personalization, AppearanceSelect, EffectsToggle, AppearanceDrafts, useAppearanceDrafts } from './appearance.jsx';
 import { API, BUILTINS, repairTask } from '../shared/protocol.mjs';
 import { CustomizationSettings } from './customization.jsx';
@@ -69,8 +70,12 @@ function Card({ entry, children, onOpen, active, sourceLabel }) {
 }
 function Manage({ client, state, appearance, visual, copy }) {
   const [query, setQuery] = useState(''), file = useRef();
-  const local = visual.skins.filter(x => !x.builtin && !state.themes.some(t => t.legacy?.id === x.id)).map(x => ({ ...x, localLegacy: true }));
-  const list = [...BUILTINS, ...state.themes, ...local].filter(t => `${t.name} ${t.description || ''}`.toLowerCase().includes(query.toLowerCase()));
+  const index = useMemo(() => ({ installed: themeIndex(state.themes), catalog: themeIndex(state.catalog?.items) }), [state.themes, state.catalog?.items]);
+  const list = useMemo(() => {
+    const known = new Set(state.themes.map(t => t.legacy?.id)), term = query.toLowerCase();
+    const local = visual.skins.filter(x => !x.builtin && !known.has(x.id)).map(x => ({ ...x, localLegacy: true }));
+    return [...BUILTINS, ...state.themes, ...local].filter(t => `${t.name} ${t.description || ''}`.toLowerCase().includes(term));
+  }, [state.themes, visual.skins, query]);
   return <div className="dtp-page">
     <div className="dtp-toolbar"><Input aria-label="搜索已安装主题" placeholder="搜索已安装主题" value={query} onChange={e => setQuery(e.target.value)}/>
       <Button size="sm" variant="outline" disabled={!!state.busy} onClick={() => file.current.click()}>导入主题</Button>
@@ -78,7 +83,7 @@ function Manage({ client, state, appearance, visual, copy }) {
       <input ref={file} hidden type="file" accept=".json,.zip,.tgz,.gz" onChange={e => { const value = e.target.files?.[0]; e.target.value = ''; void client.importFile(value); }}/>
     </div>
     {state.discovering && <p role="status">正在识别已有主题，原设置保持可用…</p>}
-    <div className="dtp-grid">{list.map(entry => { const detail = themeDetails(state, entry); return <Card key={entry.id} entry={entry} active={(state.active || visual.selected) === entry.id} onOpen={() => client.detail(entry)}>
+    <div className="dtp-grid">{list.map(entry => { const detail = themeDetails(state, entry, index); return <Card key={entry.id} entry={entry} active={(state.active || visual.selected) === entry.id} onOpen={() => client.detail(entry)}>
       <Button size="sm" variant="outline" disabled={!!state.busy || detail.canActivate && (state.active || visual.selected) === entry.id} onClick={() => detail.canActivate ? activateEntry(client, entry) : detail.canInstall ? client.operation('install', { id: detail.installId }, { apply: true }) : client.detail(entry)}>{detail.canActivate ? '启用' : detail.canInstall ? '重新检查并安装' : '查看问题'}</Button>
     </Card>; })}</div>
     {!!state.issues.length && <section className="dtp-issues"><h3>需要处理的主题</h3>{state.issues.map(issue => <article className="dtp-issue" key={issue.id}><div><strong>{issue.name}</strong><p>{issue.message}</p></div><Button size="sm" variant="outline" onClick={() => copy(issue.repair)}>复制给 AI 修复</Button></article>)}</section>}
@@ -88,9 +93,11 @@ function Market({ client, state }) {
   const [query, setQuery] = useState(''), [source, setSource] = useState('all'), [sort, setSort] = useState('popular'), [tag, setTag] = useState('all'), [limit, setLimit] = useState(30);
   useEffect(() => { setLimit(30); }, [query, source, sort, tag]);
   const sources = state.catalog.sources || [], catalog = state.catalog.items || [];
-  const tags = [...new Set(catalog.flatMap(x => x.tags || []))].sort((a, b) => a.localeCompare(b, 'zh')).slice(0, 150);
-  const filtered = catalog.filter(x => (source === 'all' || x.sources.includes(source)) && (tag === 'all' || x.tags.includes(tag)) && `${x.name} ${x.author} ${x.description} ${(x.tags || []).join(' ')}`.toLowerCase().includes(query.toLowerCase()));
-  filtered.sort((a, b) => sort === 'latest' ? String(b.updated || '').localeCompare(String(a.updated || '')) : Number(!!b.screenshots.length) - Number(!!a.screenshots.length) || (b.stars || 0) - (a.stars || 0) || (b.downloads || 0) - (a.downloads || 0));
+  const view = useMemo(() => marketView(catalog), [catalog]);
+  const tags = view.tags;
+  const lookup = useMemo(() => themeIndex(state.themes), [state.themes]);
+  const issues = useMemo(() => new Map(state.issues.map(item => [item.id, item])), [state.issues]);
+  const filtered = useMemo(() => view.select(query, source, tag, sort), [view, query, source, tag, sort]);
   return <div className="dtp-page">
     <div className="dtp-market-intro"><div><h3>发现你的下一套主题</h3><p>浏览社区作品，预览外观，一键兼容安装。</p></div><Button variant="ghost" size="sm" disabled={state.catalogLoading} onClick={() => client.market(true)}>刷新市场</Button></div>
     <div className="dtp-toolbar"><Input aria-label="搜索市场主题" placeholder="搜索主题、作者或风格" value={query} onChange={e => setQuery(e.target.value)}/>
@@ -99,12 +106,12 @@ function Market({ client, state }) {
       <Select aria-label="排序" value={sort} onChange={e => setSort(e.target.value)}><option value="popular">热门</option><option value="latest">最新</option></Select>
     </div>
     <div className="dtp-source-status"><span>{filtered.length} 个主题</span>{sources.map(s => <span key={s.id} title={s.error || (s.state === 'mirror' ? '使用上游仓库目录，下载时确认资源可用性' : '')}>{s.name} · {s.state === 'unavailable' ? '暂不可用' : s.state === 'cached' ? '本地缓存' : s.state === 'mirror' ? '仓库目录' : s.count}</span>)}</div>
+    {state.catalog.cacheWarning && <p role="status">{state.catalog.cacheWarning}</p>}
     {state.catalogLoading && !catalog.length ? <div role="status" className="dtp-empty"><span className="dtp-spinner"/>正在获取社区主题与预览…</div> :
       !filtered.length ? <div className="dtp-empty">没有找到匹配主题。可以更换关键词或刷新市场。</div> :
       <div className="dtp-grid">{filtered.slice(0, limit).map(entry => {
-        const installed = state.themes.find(t => t.id === entry.id ||
-          entry.packageName && t.linked?.packageName === entry.packageName);
-        const issue = state.issues.find(t => t.id === entry.id);
+        const installed = lookup(entry);
+        const issue = issues.get(entry.id);
         const statusLabel = installed?.report?.ok ? `已通过 DSH ${state.hostVersion} 本机检查` :
           entry.hostStatus === 'other' || issue?.code === 'host-version' ? '旧条目 · 安装时查找适配当前 DSH 的新版' : issue ? '上次检查未通过 · 可查看原因并重试' : '安装前检查当前 DSH 兼容性';
         return <Card key={entry.id} entry={{ ...entry, statusLabel }} active={state.active === entry.id} sourceLabel={sources.find(s => s.id === entry.source)?.name} onOpen={() => client.detail({ ...entry, ...(installed || {}), installed: !!installed })}>

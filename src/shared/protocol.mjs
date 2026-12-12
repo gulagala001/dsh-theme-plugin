@@ -1,6 +1,13 @@
-export const PACKAGE = '@gulagala001/dsh-theme-plugin';
-export const VERSION = '0.3.12-dsh.0.2.2-rc.3';
-export const HOST_VERSION = '0.2.2-rc.3';
+import manifest from '../../package.json' with { type: 'json' };
+
+export const PACKAGE = manifest.name;
+export const VERSION = manifest.version;
+export let HOST_VERSION = VERSION.split('-dsh.')[1] ?? manifest.devDependencies?.['@deepseek-ai/dsh'];
+export function bindHostVersion(version) {
+  if (typeof version !== 'string' || !version.trim()) return;
+  HOST_VERSION = version.trim();
+  BUILTINS[0].version = HOST_VERSION;
+}
 export const PROTOCOL = 'dsh-theme-plugin/v1';
 export const API = '/api/dsh-theme-plugin';
 export const BUILTINS = [
@@ -12,7 +19,13 @@ export const BUILTINS = [
   { id: 'claude-desktop', name: 'Claude Desktop', description: '温润灰白与深色表面、陶土强调、衬线正文和圆角输入框。', version: '1.0.0', image: 'theme-claude-light.jpg', darkImage: 'theme-claude-dark.jpg' },
   { id: 'google-material-expressive', name: 'Google Material', description: 'Material 配色、导航、设置与本地字体。', version: '1.0.0', image: 'theme-material-light.jpg', darkImage: 'theme-material-dark.jpg' },
 ];
-export const text = value => typeof value === 'string' ? value : value && typeof value === 'object' ? value.zh || value.en || Object.values(value).find(v => typeof v === 'string') || '' : '';
+export function text(value) {
+  if (typeof value === 'string') return value;
+  if (!value || typeof value !== 'object') return '';
+  if (typeof value.zh === 'string' && value.zh) return value.zh;
+  if (typeof value.en === 'string' && value.en) return value.en;
+  return Object.values(value).find(v => typeof v === 'string' && v) ?? '';
+}
 export const slug = value => String(value || 'theme').toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 90) || 'theme';
 export const safeId = value => typeof value === 'string' && /^[a-z0-9][a-z0-9_.:-]{0,179}$/.test(value);
 export class ThemeError extends Error {

@@ -1,8 +1,10 @@
+import { ownerRejection } from './owner-request.mjs';
 import { join, resolve, extname, relative } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { ThemeEngine, publicTheme } from './host/engine.mjs';
 import { ownedFile, digest, json, atomic } from './host/files.mjs';
-import { API, ThemeError, repairTask } from './shared/protocol.mjs';
+import { createRequire } from 'node:module';
+import { API, ThemeError, repairTask, bindHostVersion } from './shared/protocol.mjs';
 export const name = '@gulagala001/dsh-theme-plugin';
 export const inject = ['webServer', 'connection'];
 const ROOT = resolve(import.meta.dirname, '..');
@@ -14,6 +16,8 @@ async function body(req) {
 }
 function send(res, code, value) { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(value)); }
 export async function apply(ctx, config = {}) {
+  try { bindHostVersion(createRequire(import.meta.url)('@deepseek-ai/dsh-host-webserver/package.json').version); }
+  catch { bindHostVersion(ctx.get('profileContext')?.version); }
   const profile = ctx.get('profileContext');
   const homeValue = ctx.get('dshHomePath'), home = profile?.home || (typeof homeValue === 'function' ? homeValue() : homeValue);
   if (!home) { ctx.logger?.warn('主题基座未取得宿主数据目录，跳过启动。'); return; }
@@ -35,8 +39,8 @@ export async function apply(ctx, config = {}) {
   // Native restoration waits for the host to finish loading; answer state
   // requests at once meanwhile instead of holding them open.
   void Promise.resolve(engine.initialization).finally(() => { initialized = true; });
-  ctx.effect(() => ctx.webServer.register({ kind: 'prefix', path: API, handler: async (req, res) => {
-    const rejection = ctx.connection.requestRejection(req);
+  ctx.effect(() => ctx.webServer.register({ kind: 'prefix', path: API, handler: async (req, res, peer) => {
+    const rejection = ownerRejection(ctx.connection, req, peer);
     if (rejection !== undefined) { res.writeHead(rejection); res.end(); return; }
     const url = new URL(req.url, 'http://localhost'), path = url.pathname.slice(API.length);
     try {

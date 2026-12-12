@@ -1,4 +1,4 @@
-import { readFile, writeFile, rename, mkdir, realpath, stat, readdir, lstat } from 'node:fs/promises';
+import { readFile, writeFile, rm, rename, mkdir, realpath, stat, readdir, lstat } from 'node:fs/promises';
 import { resolve, dirname, relative, isAbsolute, join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { ThemeError } from '../shared/protocol.mjs';
@@ -11,8 +11,13 @@ export async function json(path, fallback) {
 export async function atomic(path, value) {
   await mkdir(dirname(path), { recursive: true });
   const temp = `${path}.${randomUUID()}.tmp`;
-  await writeFile(temp, JSON.stringify(value, null, 2) + '\n', { mode: 0o600 });
-  await rename(temp, path);
+  try {
+    await writeFile(temp, JSON.stringify(value, null, 2) + '\n', { mode: 0o600 });
+    await rename(temp, path);
+  } catch (error) {
+    await rm(temp, { force: true }).catch(() => {});
+    throw error;
+  }
 }
 export function inside(root, name) {
   if (typeof name !== 'string' || name.includes('\0') || name.includes('\\') || isAbsolute(name)) throw new ThemeError('resource-path', '主题资源路径无效');

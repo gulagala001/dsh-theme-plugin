@@ -4,7 +4,7 @@ import { HOST_VERSION } from './protocol.mjs';
 // Installed packages keep source digests separate from this compatibility stamp.
 export const ADAPTER_VERSION = 10;
 export const HOST_CONTRACT = Object.freeze({
-  version: HOST_VERSION,
+  get version() { return HOST_VERSION; },
   adapterVersion: ADAPTER_VERSION,
   services: {
     slots: ['inject', 'register', 'entriesOfSlot'],

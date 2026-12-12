@@ -2,6 +2,8 @@
 
 <h1 align="center">DSH Theme</h1>
 
+> **The local development build targets DSH 0.3.0 Alpha 1.**  The release links and requirements below describe the previous public build.
+
 <p align="center"><strong>Browse community themes in DSH and install them in one click, after a test run that checks they work.</strong><br>A DeepSeek Harness plugin</p>
 
 <p align="center"><a href="README.md">简体中文</a> · <strong>English</strong></p>

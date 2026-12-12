@@ -1,6 +1,6 @@
 {
   "name": "@gulagala001/dsh-theme-plugin",
-  "version": "0.3.13-dsh.0.2.2-rc.3",
+  "version": "0.3.13-dsh.0.3.0-rc.1",
   "description": "Themes and appearance for DeepSeek Harness: one-click installs from theme markets, automatic recovery and AI repair guides.",
   "type": "module",
   "author": "gulagala001",
@@ -31,7 +31,7 @@
     "./package.json": "./package.json"
   },
   "engines": {
-    "node": ">=24.9.0",
+    "node": "^24.22.3 || >=26.13.1",
     "dsh": "*"
   },
   "files": [
@@ -80,11 +80,13 @@
     "esbuild": "0.25.12"
   },
   "peerDependenciesMeta": {
-    "@deepseek-ai/dsh-host-webserver": { "optional": true }
+    "@deepseek-ai/dsh-host-webserver": {
+      "optional": true
+    }
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-host-webserver": "0.2.2-rc.3 || 0.3.0-alpha.1",
-    "@deepseek-ai/cordis": "4.1.0 || 4.2.0-alpha.4"
+    "@deepseek-ai/dsh-host-webserver": "0.3.0-rc.1",
+    "@deepseek-ai/cordis": "4.2.0"
   },
   "dsh": {
     "bundle": {

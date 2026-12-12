@@ -2,7 +2,7 @@
 
 <h1 align="center">DSH Theme</h1>
 
-> **本地开发版支持 DSH 0.3.0 Alpha 1。** 下方发布链接和版本要求对应此前的公开版本。
+> **[DSH 0.3.0 RC1 · 0.3.13](https://github.com/gulagala001/dsh-theme-plugin/releases/latest)** · 请下载 RC1 的 .tgz 包。下方旧版安装链接供 DSH 0.2.2 使用。
 
 <p align="center"><strong>在 DSH 里逛社区主题市场，一键安装，装之前先替你试跑一遍。</strong><br>DeepSeek Harness 插件</p>
 

@@ -1,3 +1,29 @@
+# DSH Theme 0.3.13 · DSH 0.3.0-rc.1
+
+[中文](#zh-0313) · [English](#en-0313)
+
+<a id="zh-0313"></a>
+
+## 中文
+
+- 优化六套主题的窄屏布局、设置面板和外观切换。
+- 适配 DSH 0.3.0 RC1。旧版 0.2.2 请使用对应的历史发行包。
+
+<a id="en-0313"></a>
+
+## English
+
+- Updated six themes, responsive settings and appearance handoffs.
+- Targets DSH 0.3.0 RC1. For DSH 0.2.2, use the corresponding earlier release.
+
+## 安装 / Installation
+
+DSH **0.3.0-rc.1** · Node.js **^24.22.3 || >=26.13.1**
+
+[固定安装包 / Install package](https://github.com/gulagala001/dsh-theme-plugin/releases/download/v0.3.13-dsh.0.3.0-rc.1/gulagala001-dsh-theme-plugin-0.3.13-dsh.0.3.0-rc.1.tgz) · [SHA256SUMS](https://github.com/gulagala001/dsh-theme-plugin/releases/download/v0.3.13-dsh.0.3.0-rc.1/SHA256SUMS)
+
+---
+
 # DSH Theme 0.3.12 · DSH 0.2.2-rc.3
 
 [中文](#zh-0312) · [English](#en-0312)
